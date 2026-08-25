@@ -1571,31 +1571,66 @@
 </section>
 
 <script>
-  const slides = document.querySelectorAll('.slide');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+
+  if (slides.length === 0) {
+    throw new Error('Presentation initialization failed: no slides were found.');
+  }
+
   let current = 0;
-  
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') {
-      e.preventDefault();
-      current = Math.min(current + 1, slides.length - 1);
-      slides[current].scrollIntoView({behavior:'smooth'});
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') {
-      e.preventDefault();
-      current = Math.max(current - 1, 0);
-      slides[current].scrollIntoView({behavior:'smooth'});
+
+  const navigationOffsets = new Map([
+    ['ArrowDown', 1],
+    ['ArrowRight', 1],
+    ['PageDown', 1],
+    ['ArrowUp', -1],
+    ['ArrowLeft', -1],
+    ['PageUp', -1]
+  ]);
+
+  function scrollToSlide(index) {
+    const next = Math.max(0, Math.min(index, slides.length - 1));
+    const target = slides[next];
+
+    if (!target) {
+      throw new RangeError(`Cannot navigate to slide index ${next}.`);
     }
+
+    try {
+      target.scrollIntoView({behavior:'smooth'});
+    } catch (error) {
+      throw new Error(`Failed to navigate to slide ${next + 1}.`, {cause: error});
+    }
+
+    current = next;
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const offset = navigationOffsets.get(e.key);
+    if (offset === undefined) return;
+
+    e.preventDefault();
+    scrollToSlide(current + offset);
   });
-  
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        const idx = Array.from(slides).indexOf(entry.target);
-        if (idx !== -1) current = idx;
-      }
-    });
-  }, {threshold: 0.4});
-  
-  slides.forEach(s => observer.observe(s));
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+
+        const index = slides.indexOf(entry.target);
+        if (index === -1) {
+          throw new Error('Slide observer received an untracked element.');
+        }
+
+        current = index;
+      });
+    }, {threshold: 0.4});
+
+    slides.forEach(slide => observer.observe(slide));
+  } else {
+    console.warn('IntersectionObserver is unavailable; active slide tracking is disabled.');
+  }
 </script>
 
 </body>
